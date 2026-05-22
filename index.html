@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>共享单车潮汐堆积数据分析看板</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+        
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+        
+        .stats-cards {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            transition: transform 0.3s ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .card h3 {
+            color: #666;
+            font-size: 0.95rem;
+            margin-bottom: 10px;
+            font-weight: 500;
+        }
+        
+        .card .value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: #333;
+        }
+        
+        .card .positive { color: #52c41a; }
+        .card .negative { color: #ff4d4f; }
+        
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        
+        .chart-container {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        .chart-container h2 {
+            color: #333;
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+        
+        .chart {
+            width: 100%;
+            height: 350px;
+        }
+        
+        .full-width {
+            grid-column: 1 / -1;
+        }
+        
+        .area-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        
+        .area-group {
+            background: #fafafa;
+            border-radius: 10px;
+            padding: 15px;
+        }
+        
+        .area-group h4 {
+            color: #555;
+            margin-bottom: 10px;
+            font-size: 1rem;
+        }
+        
+        .area-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        
+        .area-tag {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+        
+        .area-tag.in {
+            background: #f6ffed;
+            color: #52c41a;
+            border: 1px solid #b7eb8f;
+        }
+        
+        .area-tag.out {
+            background: #fff2f0;
+            color: #ff4d4f;
+            border: 1px solid #ffccc7;
+        }
+        
+        @media (max-width: 1024px) {
+            .stats-cards {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        @media (max-width: 640px) {
+            .stats-cards {
+                grid-template-columns: 1fr;
+            }
+            .area-list {
+                grid-template-columns: 1fr;
+            }
+        }
+        
+        .loading {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 200px;
+            color: #666;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-right: 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .error-banner {
+            background: #fff2f0;
+            border: 1px solid #ffccc7;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 20px;
+            color: #ff4d4f;
+            text-align: center;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+        
+        .warning-section {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+        }
+        
+        .warning-section h2 {
+            color: #333;
+            font-size: 1.2rem;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+        
+        .warning-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+        
+        .warning-table th {
+            background: #fafafa;
+            padding: 12px 15px;
+            text-align: left;
+            font-weight: 600;
+            color: #555;
+            border-bottom: 2px solid #e8e8e8;
+        }
+        
+        .warning-table td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        
+        .warning-table tr.high-warning {
+            background: #fff1f0;
+            animation: pulse-red 2s infinite;
+        }
+        
+        .warning-table tr.medium-warning {
+            background: #fff7e6;
+        }
+        
+        .warning-table tr.low-warning {
+            background: #f6ffed;
+        }
+        
+        @keyframes pulse-red {
+            0%, 100% { background: #fff1f0; }
+            50% { background: #ffccc7; }
+        }
+        
+        .severity-badge {
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        
+        .severity-high {
+            background: #ff4d4f;
+            color: white;
+        }
+        
+        .severity-medium {
+            background: #fa8c16;
+            color: white;
+        }
+        
+        .severity-low {
+            background: #52c41a;
+            color: white;
+        }
+        
+        .dispatch-count {
+            font-weight: 700;
+            color: #ff4d4f;
+            font-size: 1.1rem;
+        }
+        
+        .warning-stats {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .warning-stat-card {
+            background: #fafafa;
+            border-radius: 10px;
+            padding: 15px;
+            text-align: center;
+        }
+        
+        .warning-stat-card .label {
+            color: #666;
+            font-size: 0.85rem;
+            margin-bottom: 8px;
+        }
+        
+        .warning-stat-card .value {
+            font-size: 1.5rem;
+            font-weight: 700;
+        }
+        
+        .warning-stat-card.high .value { color: #ff4d4f; }
+        .warning-stat-card.medium .value { color: #fa8c16; }
+        .warning-stat-card.low .value { color: #52c41a; }
+        .warning-stat-card.total .value { color: #1890ff; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚲 共享单车潮汐堆积数据分析看板</h1>
+            <p>实时监测城市各区域早晚高峰共享单车流入流出情况</p>
+        </div>
+        
+        <div id="errorBanner" style="display: none;" class="error-banner"></div>
+        
+        <div class="stats-cards">
+            <div class="card">
+                <h3>监测区域</h3>
+                <div class="value" id="areaCount">0</div>
+            </div>
+            <div class="card">
+                <h3>早高峰净流入区域</h3>
+                <div class="value positive" id="morningInAreas">0</div>
+            </div>
+            <div class="card">
+                <h3>早高峰净流出区域</h3>
+                <div class="value negative" id="morningOutAreas">0</div>
+            </div>
+            <div class="card">
+                <h3>晚高峰净流入区域</h3>
+                <div class="value positive" id="eveningInAreas">0</div>
+            </div>
+        </div>
+        
+        <div class="charts-grid">
+            <div class="chart-container">
+                <h2>🌅 早高峰净流入/流出对比 (7:00-10:00)</h2>
+                <div class="chart" id="morningChart">
+                    <div class="loading"><div class="spinner"></div>加载中...</div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <h2>🌆 晚高峰净流入/流出对比 (17:00-20:00)</h2>
+                <div class="chart" id="eveningChart">
+                    <div class="loading"><div class="spinner"></div>加载中...</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="charts-grid">
+            <div class="chart-container full-width">
+                <h2>📊 24小时流入流出趋势</h2>
+                <div class="chart" id="timeSeriesChart">
+                    <div class="loading"><div class="spinner"></div>加载中...</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="charts-grid">
+            <div class="chart-container">
+                <h2>🎯 潮汐区域分布</h2>
+                <div class="area-list">
+                    <div class="area-group">
+                        <h4>🌅 早高峰净流入区域</h4>
+                        <div class="area-tags" id="morningInTags">
+                            <div class="loading"><div class="spinner"></div>加载中...</div>
+                        </div>
+                    </div>
+                    <div class="area-group">
+                        <h4>🌅 早高峰净流出区域</h4>
+                        <div class="area-tags" id="morningOutTags">
+                            <div class="loading"><div class="spinner"></div>加载中...</div>
+                        </div>
+                    </div>
+                    <div class="area-group">
+                        <h4>🌆 晚高峰净流入区域</h4>
+                        <div class="area-tags" id="eveningInTags">
+                            <div class="loading"><div class="spinner"></div>加载中...</div>
+                        </div>
+                    </div>
+                    <div class="area-group">
+                        <h4>🌆 晚高峰净流出区域</h4>
+                        <div class="area-tags" id="eveningOutTags">
+                            <div class="loading"><div class="spinner"></div>加载中...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <h2>🔄 早晚高峰净流量对比</h2>
+                <div class="chart" id="compareChart">
+                    <div class="loading"><div class="spinner"></div>加载中...</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="warning-section">
+            <h2>🚨 高危堆积预警区域</h2>
+            <div class="warning-stats">
+                <div class="warning-stat-card total">
+                    <div class="label">预警区域总数</div>
+                    <div class="value" id="totalWarnings">0</div>
+                </div>
+                <div class="warning-stat-card high">
+                    <div class="label">高危等级</div>
+                    <div class="value" id="highWarnings">0</div>
+                </div>
+                <div class="warning-stat-card medium">
+                    <div class="label">中危等级</div>
+                    <div class="value" id="mediumWarnings">0</div>
+                </div>
+                <div class="warning-stat-card low">
+                    <div class="label">低危等级</div>
+                    <div class="value" id="lowWarnings">0</div>
+                </div>
+            </div>
+            <div style="margin-bottom: 15px;">
+                <span style="color: #666; font-size: 0.9rem;">预计需调度车辆总数：</span>
+                <span class="dispatch-count" id="totalDispatch">0</span>
+                <span style="color: #666; font-size: 0.9rem;">辆</span>
+            </div>
+            <div style="overflow-x: auto;">
+                <table class="warning-table">
+                    <thead>
+                        <tr>
+                            <th>区域名称</th>
+                            <th>堆积时段</th>
+                            <th>连续小时数</th>
+                            <th>各小时净流入</th>
+                            <th>累计堆积量</th>
+                            <th>预警等级</th>
+                            <th>建议调度车辆</th>
+                        </tr>
+                    </thead>
+                    <tbody id="warningTableBody">
+                        <tr>
+                            <td colspan="7"><div class="empty-state">暂无预警数据</div></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin;
+        
+        let morningChart, eveningChart, timeSeriesChart, compareChart;
+        
+        function showError(message) {
+            const banner = document.getElementById('errorBanner');
+            banner.textContent = message;
+            banner.style.display = 'block';
+            setTimeout(() => {
+                banner.style.display = 'none';
+            }, 5000);
+        }
+        
+        function hideError() {
+            document.getElementById('errorBanner').style.display = 'none';
+        }
+        
+        function validateTidalData(data) {
+            if (!data || typeof data !== 'object') {
+                return false;
+            }
+            if (!Array.isArray(data.areas)) {
+                return false;
+            }
+            if (!data.morning_peak || !data.evening_peak) {
+                return false;
+            }
+            if (!Array.isArray(data.morning_peak.inflow) || 
+                !Array.isArray(data.morning_peak.outflow) ||
+                !Array.isArray(data.morning_peak.net_flow)) {
+                return false;
+            }
+            if (!Array.isArray(data.evening_peak.inflow) || 
+                !Array.isArray(data.evening_peak.outflow) ||
+                !Array.isArray(data.evening_peak.net_flow)) {
+                return false;
+            }
+            if (!data.summary) {
+                return false;
+            }
+            return true;
+        }
+        
+        function validateTimeData(data) {
+            if (!data || typeof data !== 'object') {
+                return false;
+            }
+            if (!Array.isArray(data.hours) || !Array.isArray(data.inflow) || !Array.isArray(data.outflow)) {
+                return false;
+            }
+            return true;
+        }
+        
+        function validateWarningData(data) {
+            if (!data || typeof data !== 'object') {
+                return false;
+            }
+            if (!Array.isArray(data.warnings)) {
+                return false;
+            }
+            if (!data.summary) {
+                return false;
+            }
+            return true;
+        }
+        
+        function sanitizeNumberArray(arr) {
+            return arr.map(val => {
+                const num = Number(val);
+                return isNaN(num) ? 0 : num;
+            });
+        }
+        
+        function sanitizeTidalData(data) {
+            const sanitized = {
+                areas: Array.isArray(data.areas) ? data.areas : [],
+                morning_peak: {
+                    inflow: sanitizeNumberArray(data.morning_peak?.inflow || []),
+                    outflow: sanitizeNumberArray(data.morning_peak?.outflow || []),
+                    net_flow: sanitizeNumberArray(data.morning_peak?.net_flow || [])
+                },
+                evening_peak: {
+                    inflow: sanitizeNumberArray(data.evening_peak?.inflow || []),
+                    outflow: sanitizeNumberArray(data.evening_peak?.outflow || []),
+                    net_flow: sanitizeNumberArray(data.evening_peak?.net_flow || [])
+                },
+                summary: {
+                    morning_positive_net: Array.isArray(data.summary?.morning_positive_net) ? data.summary.morning_positive_net : [],
+                    morning_negative_net: Array.isArray(data.summary?.morning_negative_net) ? data.summary.morning_negative_net : [],
+                    evening_positive_net: Array.isArray(data.summary?.evening_positive_net) ? data.summary.evening_positive_net : [],
+                    evening_negative_net: Array.isArray(data.summary?.evening_negative_net) ? data.summary.evening_negative_net : []
+                }
+            };
+            return sanitized;
+        }
+        
+        function sanitizeTimeData(data) {
+            return {
+                hours: sanitizeNumberArray(data.hours || []),
+                inflow: sanitizeNumberArray(data.inflow || []),
+                outflow: sanitizeNumberArray(data.outflow || [])
+            };
+        }
+        
+        function initCharts() {
+            morningChart = echarts.init(document.getElementById('morningChart'));
+            eveningChart = echarts.init(document.getElementById('eveningChart'));
+            timeSeriesChart = echarts.init(document.getElementById('timeSeriesChart'));
+            compareChart = echarts.init(document.getElementById('compareChart'));
+            
+            window.addEventListener('resize', () => {
+                morningChart.resize();
+                eveningChart.resize();
+                timeSeriesChart.resize();
+                compareChart.resize();
+            });
+        }
+        
+        async function loadData() {
+            hideError();
+            
+            try {
+                const [tidalRes, timeRes, warningRes] = await Promise.all([
+                    fetch(`${API_BASE}/api/tidal-statistics`),
+                    fetch(`${API_BASE}/api/time-series`),
+                    fetch(`${API_BASE}/api/pileup-warnings`)
+                ]);
+                
+                if (!tidalRes.ok && !timeRes.ok && !warningRes.ok) {
+                    throw new Error('API请求失败');
+                }
+                
+                const tidalData = await tidalRes.json();
+                const timeData = await timeRes.json();
+                const warningData = await warningRes.json();
+                
+                if (tidalData.error) {
+                    showError('潮汐数据加载异常，使用模拟数据');
+                    loadMockData();
+                    return;
+                }
+                
+                if (!validateTidalData(tidalData) || !validateTimeData(timeData)) {
+                    showError('数据格式异常，使用模拟数据');
+                    loadMockData();
+                    return;
+                }
+                
+                const cleanTidalData = sanitizeTidalData(tidalData);
+                const cleanTimeData = sanitizeTimeData(timeData);
+                
+                if (cleanTidalData.areas.length === 0) {
+                    showError('无有效数据，使用模拟数据');
+                    loadMockData();
+                    return;
+                }
+                
+                updateStats(cleanTidalData);
+                renderMorningChart(cleanTidalData);
+                renderEveningChart(cleanTidalData);
+                renderTimeSeriesChart(cleanTimeData);
+                renderCompareChart(cleanTidalData);
+                renderAreaTags(cleanTidalData);
+                
+                if (validateWarningData(warningData)) {
+                    renderWarningTable(warningData);
+                } else {
+                    renderWarningTable({
+                        warnings: [],
+                        summary: {
+                            total_warnings: 0,
+                            high_severity: 0,
+                            medium_severity: 0,
+                            low_severity: 0,
+                            total_dispatch_needed: 0
+                        }
+                    });
+                }
+                
+            } catch (error) {
+                console.error('加载数据失败:', error);
+                showError('连接后端失败，使用模拟数据展示');
+                loadMockData();
+            }
+        }
+        
+        function updateStats(data) {
+            document.getElementById('areaCount').textContent = data.areas.length || 0;
+            document.getElementById('morningInAreas').textContent = (data.summary?.morning_positive_net?.length || 0) + ' 个';
+            document.getElementById('morningOutAreas').textContent = (data.summary?.morning_negative_net?.length || 0) + ' 个';
+            document.getElementById('eveningInAreas').textContent = (data.summary?.evening_positive_net?.length || 0) + ' 个';
+        }
+        
+        function getBarOption(areas, inflow, outflow, netFlow) {
+            return {
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' }
+                },
+                legend: {
+                    data: ['流入', '流出', '净流量'],
+                    top: 0
+                },
+                grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '3%',
+                    top: '15%',
+                    containLabel: true
+                },
+                xAxis: {
+                    type: 'category',
+                    data: areas,
+                    axisLabel: {
+                        rotate: 30,
+                        fontSize: 11
+                    }
+                },
+                yAxis: {
+                    type: 'value',
+                    name: '单车数量'
+                },
+                series: [
+                    {
+                        name: '流入',
+                        type: 'bar',
+                        data: inflow,
+                        itemStyle: { color: '#52c41a' }
+                    },
+                    {
+                        name: '流出',
+                        type: 'bar',
+                        data: outflow,
+                        itemStyle: { color: '#ff4d4f' }
+                    },
+                    {
+                        name: '净流量',
+                        type: 'bar',
+                        data: netFlow,
+                        itemStyle: {
+                            color: function(params) {
+                                return params.data >= 0 ? '#1890ff' : '#fa8c16';
+                            }
+                        }
+                    }
+                ]
+            };
+        }
+        
+        function renderMorningChart(data) {
+            if (!data.areas || data.areas.length === 0) {
+                morningChart.clear();
+                morningChart.setOption({
+                    title: {
+                        text: '暂无数据',
+                        left: 'center',
+                        top: 'center'
+                    }
+                });
+                return;
+            }
+            
+            const option = getBarOption(
+                data.areas,
+                data.morning_peak.inflow,
+                data.morning_peak.outflow,
+                data.morning_peak.net_flow
+            );
+            morningChart.setOption(option, true);
+        }
+        
+        function renderEveningChart(data) {
+            if (!data.areas || data.areas.length === 0) {
+                eveningChart.clear();
+                eveningChart.setOption({
+                    title: {
+                        text: '暂无数据',
+                        left: 'center',
+                        top: 'center'
+                    }
+                });
+                return;
+            }
+            
+            const option = getBarOption(
+                data.areas,
+                data.evening_peak.inflow,
+                data.evening_peak.outflow,
+                data.evening_peak.net_flow
+            );
+            eveningChart.setOption(option, true);
+        }
+        
+        function renderTimeSeriesChart(data) {
+            if (!data.hours || data.hours.length === 0) {
+                timeSeriesChart.clear();
+                timeSeriesChart.setOption({
+                    title: {
+                        text: '暂无数据',
+                        left: 'center',
+                        top: 'center'
+                    }
+                });
+                return;
+            }
+            
+            const option = {
+                tooltip: {
+                    trigger: 'axis'
+                },
+                legend: {
+                    data: ['流入', '流出'],
+                    top: 0
+                },
+                grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '3%',
+                    top: '12%',
+                    containLabel: true
+                },
+                xAxis: {
+                    type: 'category',
+                    boundaryGap: false,
+                    data: data.hours.map(h => h + ':00')
+                },
+                yAxis: {
+                    type: 'value',
+                    name: '单车数量'
+                },
+                series: [
+                    {
+                        name: '流入',
+                        type: 'line',
+                        smooth: true,
+                        data: data.inflow,
+                        itemStyle: { color: '#52c41a' },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: 'rgba(82, 196, 26, 0.3)' },
+                                { offset: 1, color: 'rgba(82, 196, 26, 0.05)' }
+                            ])
+                        }
+                    },
+                    {
+                        name: '流出',
+                        type: 'line',
+                        smooth: true,
+                        data: data.outflow,
+                        itemStyle: { color: '#ff4d4f' },
+                        areaStyle: {
+                            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                                { offset: 0, color: 'rgba(255, 77, 79, 0.3)' },
+                                { offset: 1, color: 'rgba(255, 77, 79, 0.05)' }
+                            ])
+                        }
+                    }
+                ],
+                dataZoom: [
+                    {
+                        type: 'inside',
+                        start: 0,
+                        end: 100
+                    }
+                ]
+            };
+            timeSeriesChart.setOption(option, true);
+        }
+        
+        function renderCompareChart(data) {
+            if (!data.areas || data.areas.length === 0) {
+                compareChart.clear();
+                compareChart.setOption({
+                    title: {
+                        text: '暂无数据',
+                        left: 'center',
+                        top: 'center'
+                    }
+                });
+                return;
+            }
+            
+            const option = {
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' }
+                },
+                legend: {
+                    data: ['早高峰净流量', '晚高峰净流量'],
+                    top: 0
+                },
+                grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '3%',
+                    top: '15%',
+                    containLabel: true
+                },
+                xAxis: {
+                    type: 'value',
+                    name: '净流量'
+                },
+                yAxis: {
+                    type: 'category',
+                    data: data.areas,
+                    axisLabel: { fontSize: 11 }
+                },
+                series: [
+                    {
+                        name: '早高峰净流量',
+                        type: 'bar',
+                        data: data.morning_peak.net_flow,
+                        itemStyle: {
+                            color: function(params) {
+                                return params.data >= 0 ? '#1890ff' : '#fa8c16';
+                            }
+                        }
+                    },
+                    {
+                        name: '晚高峰净流量',
+                        type: 'bar',
+                        data: data.evening_peak.net_flow,
+                        itemStyle: {
+                            color: function(params) {
+                                return params.data >= 0 ? '#722ed1' : '#eb2f96';
+                            }
+                        }
+                    }
+                ]
+            };
+            compareChart.setOption(option, true);
+        }
+        
+        function renderAreaTags(data) {
+            const createTags = (areas, type) => 
+                areas.map(area => `<span class="area-tag ${type}">${area}</span>`).join('');
+            
+            const morningInTags = document.getElementById('morningInTags');
+            const morningOutTags = document.getElementById('morningOutTags');
+            const eveningInTags = document.getElementById('eveningInTags');
+            const eveningOutTags = document.getElementById('eveningOutTags');
+            
+            if (data.summary?.morning_positive_net?.length > 0) {
+                morningInTags.innerHTML = createTags(data.summary.morning_positive_net, 'in');
+            } else {
+                morningInTags.innerHTML = '<div class="empty-state">暂无数据</div>';
+            }
+            
+            if (data.summary?.morning_negative_net?.length > 0) {
+                morningOutTags.innerHTML = createTags(data.summary.morning_negative_net, 'out');
+            } else {
+                morningOutTags.innerHTML = '<div class="empty-state">暂无数据</div>';
+            }
+            
+            if (data.summary?.evening_positive_net?.length > 0) {
+                eveningInTags.innerHTML = createTags(data.summary.evening_positive_net, 'in');
+            } else {
+                eveningInTags.innerHTML = '<div class="empty-state">暂无数据</div>';
+            }
+            
+            if (data.summary?.evening_negative_net?.length > 0) {
+                eveningOutTags.innerHTML = createTags(data.summary.evening_negative_net, 'out');
+            } else {
+                eveningOutTags.innerHTML = '<div class="empty-state">暂无数据</div>';
+            }
+        }
+        
+        function renderWarningTable(data) {
+            const tbody = document.getElementById('warningTableBody');
+            
+            document.getElementById('totalWarnings').textContent = data.summary?.total_warnings || 0;
+            document.getElementById('highWarnings').textContent = data.summary?.high_severity || 0;
+            document.getElementById('mediumWarnings').textContent = data.summary?.medium_severity || 0;
+            document.getElementById('lowWarnings').textContent = data.summary?.low_severity || 0;
+            document.getElementById('totalDispatch').textContent = data.summary?.total_dispatch_needed || 0;
+            
+            if (!data.warnings || data.warnings.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state">暂无预警数据</div></td></tr>';
+                return;
+            }
+            
+            const severityText = {
+                'high': '高危',
+                'medium': '中危',
+                'low': '低危'
+            };
+            
+            const rows = data.warnings.map(warning => {
+                const rowClass = `${warning.severity}-warning`;
+                const severityClass = `severity-${warning.severity}`;
+                const hourlyFlow = warning.hourly_net_flow.map(n => n >= 0 ? `+${n}` : n).join(', ');
+                
+                return `
+                    <tr class="${rowClass}">
+                        <td><strong>${warning.area}</strong></td>
+                        <td>${warning.time_range}</td>
+                        <td>${warning.consecutive_hours}小时</td>
+                        <td>${hourlyFlow}</td>
+                        <td><strong>+${warning.total_excess}</strong></td>
+                        <td><span class="severity-badge ${severityClass}">${severityText[warning.severity]}</span></td>
+                        <td><span class="dispatch-count">${warning.recommended_dispatch}</span> 辆</td>
+                    </tr>
+                `;
+            }).join('');
+            
+            tbody.innerHTML = rows;
+        }
+        
+        function loadMockData() {
+            const mockTidalData = {
+                areas: ['朝阳区', '海淀区', '西城区', '东城区', '丰台区', '通州区', '大兴区', '昌平区', '顺义区', '石景山区'],
+                morning_peak: {
+                    inflow: [320, 450, 280, 310, 180, 120, 90, 150, 100, 130],
+                    outflow: [280, 380, 250, 350, 200, 180, 110, 130, 90, 140],
+                    net_flow: [40, 70, 30, -40, -20, -60, -20, 20, 10, -10]
+                },
+                evening_peak: {
+                    inflow: [290, 400, 260, 340, 190, 170, 100, 120, 85, 135],
+                    outflow: [310, 420, 290, 300, 170, 110, 80, 140, 95, 125],
+                    net_flow: [-20, -20, -30, 40, 20, 60, 20, -20, -10, 10]
+                },
+                summary: {
+                    morning_positive_net: ['朝阳区', '海淀区', '西城区', '昌平区', '顺义区'],
+                    morning_negative_net: ['东城区', '丰台区', '通州区', '大兴区', '石景山区'],
+                    evening_positive_net: ['东城区', '丰台区', '通州区', '大兴区', '石景山区'],
+                    evening_negative_net: ['朝阳区', '海淀区', '西城区', '昌平区', '顺义区']
+                }
+            };
+            
+            const mockTimeData = {
+                hours: [6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21],
+                inflow: [80, 280, 450, 380, 200, 120, 150, 130, 110, 120, 180, 320, 420, 350, 200, 100],
+                outflow: [100, 320, 480, 350, 180, 130, 140, 140, 120, 130, 200, 350, 400, 320, 180, 90]
+            };
+            
+            updateStats(mockTidalData);
+            renderMorningChart(mockTidalData);
+            renderEveningChart(mockTidalData);
+            renderTimeSeriesChart(mockTimeData);
+            renderCompareChart(mockTidalData);
+            renderAreaTags(mockTidalData);
+            
+            const mockWarningData = {
+                warnings: [
+                    {
+                        area: '海淀区',
+                        start_hour: 8,
+                        end_hour: 10,
+                        time_range: '8:00 - 10:00',
+                        consecutive_hours: 3,
+                        threshold: 80,
+                        hourly_net_flow: [120, 150, 180],
+                        total_excess: 450,
+                        recommended_dispatch: 270,
+                        severity: 'high'
+                    },
+                    {
+                        area: '朝阳区',
+                        start_hour: 17,
+                        end_hour: 19,
+                        time_range: '17:00 - 19:00',
+                        consecutive_hours: 3,
+                        threshold: 80,
+                        hourly_net_flow: [95, 110, 130],
+                        total_excess: 335,
+                        recommended_dispatch: 201,
+                        severity: 'medium'
+                    },
+                    {
+                        area: '西城区',
+                        start_hour: 8,
+                        end_hour: 10,
+                        time_range: '8:00 - 10:00',
+                        consecutive_hours: 3,
+                        threshold: 80,
+                        hourly_net_flow: [85, 90, 100],
+                        total_excess: 275,
+                        recommended_dispatch: 165,
+                        severity: 'low'
+                    }
+                ],
+                summary: {
+                    total_warnings: 3,
+                    high_severity: 1,
+                    medium_severity: 1,
+                    low_severity: 1,
+                    total_dispatch_needed: 636
+                }
+            };
+            
+            renderWarningTable(mockWarningData);
+        }
+        
+        initCharts();
+        loadData();
+    </script>
+</body>
+</html>
